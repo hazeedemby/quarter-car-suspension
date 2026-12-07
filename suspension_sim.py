@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 # Quarter-car properties
 MASS = 300.0       # kg
 STIFFNESS = 20_000.0  # N/m
-DAMPING = 1_500.0  # N s/m
+C_CRIT = 2.0 * np.sqrt(MASS * STIFFNESS)  # N s/m
 
 # Road bump and vehicle speed
 SPEED = 10.0       # m/s
@@ -26,36 +26,43 @@ def road_displacement(time):
     return road
 
 
-def suspension_ode(time, state):
+def suspension_ode(time, state, damping):
     """State derivative for sprung-mass displacement relative to ground datum."""
     displacement, velocity = state
     road = road_displacement(time)
-    acceleration = (-DAMPING * (velocity - 0.0) - STIFFNESS * (displacement - road)) / MASS
+    acceleration = (-damping * velocity - STIFFNESS * (displacement - road)) / MASS
     return [velocity, acceleration]
 
 
 def main():
     time = np.linspace(0.0, DURATION, 4001)
-    solution = solve_ivp(
-        suspension_ode,
-        (0.0, DURATION),
-        y0=[0.0, 0.0],
-        t_eval=time,
-        rtol=1e-8,
-        atol=1e-10,
-    )
+    damping_cases = {
+        "Underdamped (0.2 $c_{crit}$)": 0.2 * C_CRIT,
+        "Critically damped (1.0 $c_{crit}$)": C_CRIT,
+        "Overdamped (2.0 $c_{crit}$)": 2.0 * C_CRIT,
+    }
 
     plt.figure(figsize=(9, 5))
-    plt.plot(solution.t, solution.y[0], label="Sprung-mass displacement", linewidth=2)
-    plt.plot(time, road_displacement(time), "--", label="Road displacement", linewidth=1.5)
+    for label, damping in damping_cases.items():
+        solution = solve_ivp(
+            suspension_ode,
+            (0.0, DURATION),
+            y0=[0.0, 0.0],
+            args=(damping,),
+            t_eval=time,
+            rtol=1e-8,
+            atol=1e-10,
+        )
+        plt.plot(solution.t, solution.y[0], label=label, linewidth=2)
+
     plt.axhline(0.0, color="black", linewidth=0.7)
     plt.xlabel("Time (s)")
     plt.ylabel("Vertical displacement (m)")
-    plt.title("Quarter-Car Response to a Half-Sine Speed Bump")
+    plt.title("Quarter-Car Response for Different Damping Levels")
     plt.grid(True, alpha=0.3)
     plt.legend()
     plt.tight_layout()
-    plt.savefig("basic_response.png", dpi=150)
+    plt.savefig("damping_comparison.png", dpi=150)
     plt.close()
 
 
